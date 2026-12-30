@@ -1,0 +1,21 @@
+# Nur fuer den eigenen Fork: nach .github/workflows/build-apk.yml legen.
+name: APK bauen
+on:
+  workflow_dispatch:
+  push:
+    branches: [collection-rows]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      JELLYBEAM_BUILD_SERVICE: android-build
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh image
+      - run: ./build.sh build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellybeam-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - run: ./build.sh check
