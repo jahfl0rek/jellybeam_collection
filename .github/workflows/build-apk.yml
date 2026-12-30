@@ -3,7 +3,7 @@ name: APK bauen
 on:
   workflow_dispatch:
   push:
-    branches: [collection-rows]
+    branches: [build-without-substation]
 jobs:
   apk:
     runs-on: ubuntu-latest

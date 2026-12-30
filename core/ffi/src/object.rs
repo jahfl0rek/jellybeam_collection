@@ -2151,7 +2151,7 @@ impl JellybeamCore {
         };
         self.sidecar_fetch(
             index,
-            client.fetch_delivery_bytes(&url, ass_render::MAX_SCRIPT_BYTES),
+            client.fetch_delivery_bytes(&url, crate::ass::MAX_SCRIPT_BYTES),
         )
         .is_some_and(|data| overlay.add_script(key, data, item))
     }

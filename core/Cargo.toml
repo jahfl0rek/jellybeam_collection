@@ -1,8 +1,9 @@
 [workspace]
 resolver = "2"
+exclude = ["ass-render"]
 members = [
     "app-updates",
-    "ass-render",
+    # Fork only: "ass-render" needs a private git dependency.
     "ffi",
     "jellyfin-api",
     "jellyfin-core",

@@ -1,18 +1,15 @@
-//! Kotlin's handle on the Rust ASS overlay (`ass_render::Engine`): Media3 feeds tracks, samples
-//! and fonts in; a surface handle from the JNI pair below takes frames out.
+//! Fork only: the styled-subtitle renderer is left out, because its git dependency is not public.
+//! The exported surface is unchanged and the constructor fails, so Kotlin runs without an overlay.
 
 use std::sync::Arc;
 
-use ass_render::{Engine, EngineConfig, FontCandidates, Script, VideoColour, VideoMatrix};
-
 use crate::CoreError;
 
-/// One per process, owned by `PlayerHolder`; each played item starts with [`Self::begin_item`].
+/// Never constructed in this build.
 #[derive(uniffi::Object)]
-pub struct AssOverlay {
-    engine: Engine,
-    font_limits: AssFontLimits,
-}
+pub struct AssOverlay {}
+
+pub(crate) const MAX_SCRIPT_BYTES: usize = 0;
 
 /// Font caps in bytes: one file, and everything one item may load.
 #[derive(uniffi::Record, Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +45,7 @@ pub struct AssOverlayStats {
     pub layout_p90_ms: f32,
     pub blend_p90_ms: f32,
     pub present_p90_ms: f32,
-    /// `Full`, `Reduced`, `Low` or `Minimal` -- see `ass_render::Quality`.
+    /// `Full`, `Reduced`, `Low` or `Minimal`.
     pub quality: String,
     pub render_width: i32,
     pub render_height: i32,
@@ -68,85 +65,73 @@ pub struct AssOverlayStats {
 impl AssOverlay {
     #[uniffi::constructor]
     pub fn new() -> Result<Arc<Self>, CoreError> {
-        let fonts = if cfg!(target_os = "android") {
-            FontCandidates::android(|p| p.exists())
-        } else {
-            FontCandidates::default()
-        };
-        let config = EngineConfig {
-            fonts,
-            ..EngineConfig::default()
-        }
-        .with_debug_overrides(
-            system_property("debug.jellybeam.ass.budget_ms").as_deref(),
-            system_property("debug.jellybeam.ass.quality").as_deref(),
-        );
-        let (max_font, total) = config.font_limits();
-        let font_limits = AssFontLimits {
-            max_font_bytes: max_font as u64,
-            total_bytes: total as u64,
-        };
-        let engine = Engine::spawn(config).map_err(|e| CoreError::Cache {
-            detail: format!("ass render thread: {e}"),
-        })?;
-        Ok(Arc::new(Self {
-            engine,
-            font_limits,
-        }))
+        Err(CoreError::Cache {
+            detail: "styled subtitle renderer not included in this build".to_string(),
+        })
     }
 
     /// docs/09: the font caps the player's fetch must apply, the same ones the overlay enforces.
     pub fn font_limits(&self) -> AssFontLimits {
-        self.font_limits
+        AssFontLimits {
+            max_font_bytes: 0,
+            total_bytes: 0,
+        }
     }
 
     /// Frees the last item's tracks, renderer and fonts and erases the overlay.
-    pub fn begin_item(&self) {
-        self.engine.begin_item();
-    }
+    pub fn begin_item(&self) {}
 
     /// The current item, captured where it begins and carried by every feed so none lands on the next.
     pub fn item(&self) -> u64 {
-        self.engine.item()
+        0
     }
 
     /// A Matroska font attachment for `item`; held, not loaded, until a styled track is shown, and
     /// dropped once `item` has ended.
     pub fn add_font_for(&self, name: String, data: Vec<u8>, item: u64) {
-        self.engine.add_font(name, data, item);
+        let _ = name;
+        let _ = data;
+        let _ = item;
     }
 
     /// A track's `[Script Info]`/`[V4+ Styles]` header (Media3 `initializationData[1]`) for `item`;
     /// dropped once `item` has ended.
     pub fn add_track_for(&self, key: String, header: Vec<u8>, item: u64) {
-        self.engine.add_track(key, header, item);
+        let _ = key;
+        let _ = header;
+        let _ = item;
     }
 
     /// docs/13: Media3 SSA samples of `item` in stream order, in one call: a heavy script holds
     /// tens of thousands in its first seconds, and a call each held the first frame. Dropped once
     /// `item` has ended.
     pub fn add_samples_for(&self, key: String, samples: Vec<AssSample>, item: u64) {
-        let samples = samples.into_iter().map(|s| (s.time_us, s.data)).collect();
-        self.engine.add_samples(key, samples, item);
+        let _ = key;
+        let _ = samples;
+        let _ = item;
     }
 
     /// Selects track `key` (or none) of `item`; dropped once `item` has ended.
     pub fn select_for(&self, key: Option<String>, item: u64) {
-        self.engine.select(key, item);
+        let _ = key;
+        let _ = item;
     }
 
     /// Deselects `key` of `item` only if no other track was selected since (docs/18 §3.2); dropped
     /// once `item` has ended.
     pub fn unselect_for(&self, key: String, item: u64) {
-        self.engine.unselect(key, item);
+        let _ = key;
+        let _ = item;
     }
 
     pub fn set_position(&self, position_us: i64, playing: bool) {
-        self.engine.set_position(position_us, playing);
+        let _ = position_us;
+        let _ = playing;
     }
 
     pub fn set_video_size(&self, width: i32, height: i32) {
-        self.engine.set_video_size(width, height);
+        let _ = width;
+        let _ = height;
     }
 
     /// docs/13: the video's colour space, for the selected track's `YCbCr Matrix` conversion.
@@ -157,73 +142,56 @@ impl AssOverlay {
         hdr: bool,
         height: i32,
     ) {
-        let matrix = match matrix {
-            AssVideoMatrix::Bt601 => VideoMatrix::Bt601,
-            AssVideoMatrix::Bt709 => VideoMatrix::Bt709,
-            AssVideoMatrix::Bt2020 => VideoMatrix::Bt2020,
-            AssVideoMatrix::Unknown => VideoMatrix::Unknown,
-        };
-        self.engine.set_video_colour(VideoColour {
-            matrix,
-            full_range,
-            hdr,
-            height,
-        });
+        let _ = matrix;
+        let _ = full_range;
+        let _ = hdr;
+        let _ = height;
     }
 
     /// docs/12 §16: percent the bottom dialogue rises while the OSD is up.
     pub fn set_line_lift(&self, percent: f64) {
-        self.engine.set_line_lift(percent);
+        let _ = percent;
     }
 
     /// docs/09: true while a styled track's fonts are still arriving, so it never draws in stand-ins.
     pub fn hold_frames(&self, held: bool) {
-        self.engine.hold_frames(held);
+        let _ = held;
     }
 
     /// Adopts a window handle from `AssSurfaces.nativeAcquire`; the overlay releases it.
     pub fn attach_surface(&self, handle: i64, width: i32, height: i32) {
-        #[cfg(target_os = "android")]
-        {
-            // SAFETY: Kotlin passes each nativeAcquire handle here exactly once.
-            if let Some(sink) = unsafe { ass_render::NativeWindowSink::adopt(handle) } {
-                self.engine.set_sink(Some((Box::new(sink), width, height)));
-            }
-        }
-        #[cfg(not(target_os = "android"))]
-        let _ = (handle, width, height);
+        let _ = handle;
+        let _ = width;
+        let _ = height;
     }
 
     /// Returns once the window is released, so the surface may then be destroyed; waits at most for
     /// one copy into the window, never for a frame.
-    pub fn detach_surface(&self) {
-        self.engine.set_sink(None);
-    }
+    pub fn detach_surface(&self) {}
 
     pub fn stats(&self) -> AssOverlayStats {
-        let s = self.engine.stats();
         AssOverlayStats {
-            renderer_loaded: s.renderer_loaded,
-            track_selected: s.track_selected,
-            frames_drawn: s.frames_drawn,
-            last_frame_ms: s.last_frame_ms,
-            window_p90_ms: s.window_p90_ms,
-            layout_p90_ms: s.window_stage_p90.layout_ms,
-            blend_p90_ms: s.window_stage_p90.blend_ms,
-            present_p90_ms: s.window_stage_p90.present_ms,
-            quality: format!("{:?}", s.quality),
-            render_width: s.render_width,
-            render_height: s.render_height,
-            font_bytes: s.font_bytes as u64,
-            fonts_skipped: s.fonts_skipped,
-            events_skipped: s.events_skipped,
-            default_font_script: s.default_font_script.map(|x: Script| format!("{x:?}")),
-            frames_refused: s.frames_refused,
-            input_refusals: s.input_refusals,
-            render_memory_bytes: s.render_memory_bytes as u64,
-            render_peak_bytes: s.render_peak_bytes as u64,
-            max_frame_work: s.max_frame_work,
-            recent_messages: ass_render::recent_messages(),
+            quality: String::new(),
+            renderer_loaded: false,
+            track_selected: false,
+            frames_drawn: 0,
+            last_frame_ms: 0.0,
+            window_p90_ms: 0.0,
+            layout_p90_ms: 0.0,
+            blend_p90_ms: 0.0,
+            present_p90_ms: 0.0,
+            render_width: 0,
+            render_height: 0,
+            font_bytes: 0,
+            fonts_skipped: 0,
+            events_skipped: 0,
+            default_font_script: None,
+            frames_refused: 0,
+            input_refusals: 0,
+            render_memory_bytes: 0,
+            render_peak_bytes: 0,
+            max_frame_work: 0,
+            recent_messages: Vec::new(),
         }
     }
 }
@@ -231,80 +199,20 @@ impl AssOverlay {
 impl AssOverlay {
     /// docs/18 §3.2: a whole sidecar script for `item`; blocks until the render thread has parsed it.
     pub(crate) fn add_script(&self, key: String, data: Vec<u8>, item: u64) -> bool {
-        self.engine.add_script(key, data, item)
+        let _ = key;
+        let _ = data;
+        let _ = item;
+        false
     }
 }
 
-/// `tv.jellybeam.player.ass.AssSurfaces.nativeAcquire(Surface): Long` -- 0 when the surface is gone.
+/// `tv.jellybeam.player.ass.AssSurfaces.nativeAcquire(Surface): Long` -- 0, there is no renderer.
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub unsafe extern "system" fn Java_tv_jellybeam_player_ass_AssSurfaces_nativeAcquire(
-    env: *mut std::ffi::c_void,
+    _env: *mut std::ffi::c_void,
     _this: *mut std::ffi::c_void,
-    surface: *mut std::ffi::c_void,
+    _surface: *mut std::ffi::c_void,
 ) -> i64 {
-    ass_render::NativeWindowSink::acquire(env, surface)
-}
-
-/// An Android system property, `None` when unset or off Android (bionic exports the getter).
-fn system_property(name: &str) -> Option<String> {
-    #[cfg(target_os = "android")]
-    {
-        unsafe extern "C" {
-            fn __system_property_get(
-                name: *const std::ffi::c_char,
-                value: *mut std::ffi::c_char,
-            ) -> i32;
-        }
-        let name = std::ffi::CString::new(name).ok()?;
-        // PROP_VALUE_MAX is 92 bytes including the terminator.
-        let mut value = [0 as std::ffi::c_char; 92];
-        // SAFETY: `name` is NUL-terminated and `value` holds PROP_VALUE_MAX bytes, the most the getter writes.
-        let len = unsafe { __system_property_get(name.as_ptr(), value.as_mut_ptr()) };
-        if len <= 0 {
-            return None;
-        }
-        // SAFETY: the getter NUL-terminates what it writes inside `value`.
-        let value = unsafe { std::ffi::CStr::from_ptr(value.as_ptr()) };
-        Some(value.to_string_lossy().into_owned())
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = name;
-        None
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-
-    use super::*;
-
-    const HEADER: &str = "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n\
-[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n\
-Style: Default,Noto Sans,36,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,20,1\n\n\
-[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
-
-    /// Smoke: the exported `item` argument reaches the engine, which drops the ended item's feeds
-    /// (engine behaviour itself is pinned in `ass-render`).
-    #[test]
-    fn the_item_argument_is_forwarded_to_the_engine() {
-        let overlay = AssOverlay::new().unwrap();
-        overlay.begin_item();
-        let ended = overlay.item();
-        overlay.begin_item();
-        let live = overlay.item();
-        overlay.add_track_for("t".into(), HEADER.as_bytes().to_vec(), ended);
-        overlay.select_for(Some("t".into()), ended);
-        assert!(!overlay.add_script("barrier".into(), Vec::new(), live));
-        assert!(!overlay.stats().track_selected, "no track to select");
-        overlay.add_track_for("t".into(), HEADER.as_bytes().to_vec(), live);
-        overlay.select_for(Some("t".into()), live);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !overlay.stats().track_selected {
-            assert!(std::time::Instant::now() < deadline, "timed out selecting");
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
+    0
 }
